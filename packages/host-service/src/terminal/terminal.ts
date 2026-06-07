@@ -586,9 +586,10 @@ function queueInitialCommand(
 ): void {
 	if (session.initialCommandQueued || session.exited) return;
 	session.initialCommandQueued = true;
-	const cmd = initialCommand.endsWith("\n")
-		? initialCommand
-		: `${initialCommand}\n`;
+	const cmd =
+		initialCommand.endsWith("\n") || initialCommand.endsWith("\r")
+			? initialCommand
+			: `${initialCommand}${process.platform === "win32" ? "\r" : "\n"}`;
 	// Don't gate on OSC 133;A: PTY stdin buffers until the shell reads it,
 	// and gating turned broken/missing markers into a guaranteed stall.
 	session.pty.write(cmd);

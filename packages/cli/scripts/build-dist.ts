@@ -15,8 +15,8 @@
  *
  * Usage:
  *   bun run scripts/build-dist.ts --target=darwin-arm64
- *   bun run scripts/build-dist.ts --target=darwin-x64
  *   bun run scripts/build-dist.ts --target=linux-x64
+ *   bun run scripts/build-dist.ts --target=windows-x64
  */
 import { spawn } from "node:child_process";
 import {
@@ -34,13 +34,19 @@ import {
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
-type Target = "darwin-arm64" | "darwin-x64" | "linux-x64" | "linux-arm64";
+type Target =
+	| "darwin-arm64"
+	| "darwin-x64"
+	| "linux-x64"
+	| "linux-arm64"
+	| "windows-x64";
 
 const VALID_TARGETS: Target[] = [
 	"darwin-arm64",
 	"darwin-x64",
 	"linux-x64",
 	"linux-arm64",
+	"windows-x64",
 ];
 const NODE_VERSION = "22.13.0";
 
@@ -94,6 +100,7 @@ const TARGET_NATIVE_PACKAGES: Record<Target, string[]> = {
 		"@anush008/tokenizers-linux-arm64-gnu",
 		"@duckdb/node-bindings-linux-arm64",
 	],
+	"windows-x64": ["@libsql/win32-x64-msvc", "@parcel/watcher-win32-x64"],
 };
 
 /**
@@ -126,11 +133,15 @@ function targetParts(target: Target): { platform: string; arch: string } {
 
 function nodeArchiveName(target: Target): string {
 	const { platform, arch } = targetParts(target);
+	if (platform === "windows") {
+		return `node-v${NODE_VERSION}-win-${arch}`;
+	}
 	return `node-v${NODE_VERSION}-${platform}-${arch}`;
 }
 
 function nodeDownloadUrl(target: Target): string {
-	return `https://nodejs.org/dist/v${NODE_VERSION}/${nodeArchiveName(target)}.tar.gz`;
+	const ext = target === "windows-x64" ? "zip" : "tar.gz";
+	return `https://nodejs.org/dist/v${NODE_VERSION}/${nodeArchiveName(target)}.${ext}`;
 }
 
 async function exec(cmd: string, args: string[], cwd?: string): Promise<void> {
@@ -184,7 +195,8 @@ async function downloadAndExtractNode(
 	if (!existsSync(cacheDir)) mkdirSync(cacheDir, { recursive: true });
 
 	const archiveName = nodeArchiveName(target);
-	const archivePath = join(cacheDir, `${archiveName}.tar.gz`);
+	const archiveExt = target === "windows-x64" ? "zip" : "tar.gz";
+	const archivePath = join(cacheDir, `${archiveName}.${archiveExt}`);
 	const extractedPath = join(cacheDir, archiveName);
 
 	if (!existsSync(archivePath)) {
@@ -192,15 +204,29 @@ async function downloadAndExtractNode(
 		await curlDownload(nodeDownloadUrl(target), archivePath);
 	}
 
-	if (!existsSync(extractedPath)) {
-		console.log(`[build-dist] extracting Node.js for ${target}`);
-		await exec("tar", ["-xzf", archivePath, "-C", cacheDir]);
-	}
+		if (!existsSync(extractedPath)) {
+			console.log(`[build-dist] extracting Node.js for ${target}`);
+			if (target === "windows-x64") {
+				await exec("powershell", [
+					"-NoProfile",
+					"-Command",
+					`Add-Type -AssemblyName System.IO.Compression.FileSystem; if (Test-Path "${extractedPath}") { Remove-Item -Recurse -Force "${extractedPath}" }; [System.IO.Compression.ZipFile]::ExtractToDirectory("${archivePath}", "${cacheDir}")`,
+				]);
+			} else {
+				await exec("tar", ["-xzf", archivePath, "-C", cacheDir]);
+			}
+		}
 
-	const sourceBinary = join(extractedPath, "bin", "node");
-	const destBinary = join(destDir, "node");
+	const sourceBinary =
+		target === "windows-x64"
+			? join(extractedPath, "node.exe")
+			: join(extractedPath, "bin", "node");
+	const destBinary =
+		target === "windows-x64" ? join(destDir, "node.exe") : join(destDir, "node");
 	cpSync(sourceBinary, destBinary);
-	chmodSync(destBinary, 0o755);
+	if (target !== "windows-x64") {
+		chmodSync(destBinary, 0o755);
+	}
 	return destBinary;
 }
 
@@ -327,7 +353,6 @@ async function fixNativeBinariesForNode(
 	target: Target,
 ): Promise<void> {
 	const destModules = join(libDir, "node_modules");
-
 	const bsqDest = join(destModules, "better-sqlite3", "build", "Release");
 	const bsqVersion = JSON.parse(
 		readFileSync(join(destModules, "better-sqlite3", "package.json"), "utf-8"),
@@ -426,6 +451,17 @@ exec "$SCRIPT_DIR/../lib/node" "$SCRIPT_DIR/../lib/host-service.js" "$@"
 	chmodSync(wrapperPath, 0o755);
 }
 
+function writeWindowsHostWrapper(binDir: string): void {
+	const wrapper = `@echo off
+setlocal
+set "SCRIPT_DIR=%~dp0"
+set "NODE_PATH=%SCRIPT_DIR%..\\lib\\node_modules"
+"%SCRIPT_DIR%..\\lib\\node.exe" "%SCRIPT_DIR%..\\lib\\host-service.js" %*
+`;
+	const wrapperPath = join(binDir, "superset-host.cmd");
+	writeFileSync(wrapperPath, wrapper);
+}
+
 async function main(): Promise<void> {
 	const { target } = parseArgs();
 	const cliDir = resolve(import.meta.dir, "..");
@@ -440,7 +476,8 @@ async function main(): Promise<void> {
 	console.log(`[build-dist] staging: ${stagingRoot}`);
 
 	console.log("[build-dist] building CLI binary");
-	await buildCli(target, join(stagingRoot, "bin", "superset"));
+	const cliBinaryName = target === "windows-x64" ? "superset.exe" : "superset";
+	await buildCli(target, join(stagingRoot, "bin", cliBinaryName));
 
 	console.log("[build-dist] building host-service bundle");
 	const hostServiceBundle = await buildHostService();
@@ -470,7 +507,11 @@ async function main(): Promise<void> {
 	});
 
 	console.log("[build-dist] writing host wrapper");
-	writeHostWrapper(join(stagingRoot, "bin"));
+	if (target === "windows-x64") {
+		writeWindowsHostWrapper(join(stagingRoot, "bin"));
+	} else {
+		writeHostWrapper(join(stagingRoot, "bin"));
+	}
 
 	const tarball = join(cliDir, "dist", `superset-${target}.tar.gz`);
 	console.log(`[build-dist] creating ${tarball}`);

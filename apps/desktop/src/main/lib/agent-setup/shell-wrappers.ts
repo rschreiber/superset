@@ -22,7 +22,7 @@ const DEFAULT_PATHS: ShellWrapperPaths = {
 const modeDiagnosticsLogged = new Set<string>();
 
 function getShellName(shell: string): string {
-	return shell.split("/").pop() || shell;
+	return path.basename(shell).toLowerCase();
 }
 
 /**
@@ -361,7 +361,30 @@ export function getCommandShellArgs(
 	logModeDiagnostics(shellName);
 	const zshRc = path.join(paths.ZSH_DIR, ".zshrc");
 	const bashRcfile = path.join(paths.BASH_DIR, "rcfile");
-	const commandWithManagedPrelude = `${buildManagedCommandPrelude(shellName, paths.BIN_DIR)}\n${command}`;
+	const supportsManagedPrelude = [
+		"zsh",
+		"bash",
+		"sh",
+		"ksh",
+		"fish",
+	].includes(shellName);
+	const commandWithManagedPrelude = supportsManagedPrelude
+		? `${buildManagedCommandPrelude(shellName, paths.BIN_DIR)}\n${command}`
+		: command;
+
+	if (shellName === "cmd" || shellName === "cmd.exe") {
+		return ["/d", "/s", "/c", commandWithManagedPrelude];
+	}
+
+	if (
+		shellName === "powershell" ||
+		shellName === "powershell.exe" ||
+		shellName === "pwsh" ||
+		shellName === "pwsh.exe"
+	) {
+		return ["-NoProfile", "-Command", commandWithManagedPrelude];
+	}
+
 	if (shellName === "zsh" && fs.existsSync(zshRc)) {
 		return [
 			"-lc",

@@ -92,10 +92,10 @@ tar -czf superset-darwin-arm64.tar.gz -C dist .
 
 ### Native addon availability
 
-| Package | darwin-arm64 | darwin-x64 | linux-x64 |
-|---------|-------------|-----------|-----------|
-| better-sqlite3 | prebuild | prebuild | prebuild |
-| node-pty | prebuild (in npm pkg) | prebuild (in npm pkg) | **compile from source** |
+| Package | darwin-arm64 | darwin-x64 | linux-x64 | windows-x64 |
+|---------|-------------|-----------|-----------|-------------|
+| better-sqlite3 | prebuild | prebuild | prebuild | prebuild |
+| node-pty | prebuild (in npm pkg) | prebuild (in npm pkg) | **compile from source** | prebuild (in npm pkg) |
 
 Linux CI runners (Ubuntu) have gcc/make/python, so `node-pty` compiles during `npm install`.
 
@@ -121,6 +121,9 @@ jobs:
           - os: ubuntu-latest
             target: linux-x64
             bun-target: bun-linux-x64
+          - os: windows-latest
+            target: windows-x64
+            bun-target: bun-windows-x64
 
     runs-on: ${{ matrix.os }}
     steps:

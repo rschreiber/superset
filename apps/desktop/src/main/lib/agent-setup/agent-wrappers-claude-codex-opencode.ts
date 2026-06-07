@@ -7,6 +7,7 @@ import {
 	isSupersetManagedHookCommand,
 	writeFileIfChanged,
 } from "./agent-wrappers-common";
+import { IS_WINDOWS } from "./hook-scripts";
 import { getNotifyScriptPath, NOTIFY_SCRIPT_NAME } from "./notify-hook";
 import { OPENCODE_CONFIG_DIR, OPENCODE_PLUGIN_DIR } from "./paths";
 
@@ -50,6 +51,7 @@ export function getOpenCodeGlobalPluginPath(): string {
 interface ClaudeHookConfig {
 	type: "command";
 	command: string;
+	shell?: "bash" | "powershell";
 	timeout?: number;
 	[key: string]: unknown;
 }
@@ -82,6 +84,9 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
  * wrapper (system PATH resolves to the real binary directly).
  */
 export function getClaudeManagedHookCommand(): string {
+	if (IS_WINDOWS) {
+		return 'if ($env:SUPERSET_HOME_DIR) { $notify = Join-Path $env:SUPERSET_HOME_DIR "hooks/notify.ps1"; if (Test-Path $notify) { $env:SUPERSET_AGENT_ID = "claude"; & pwsh -NoLogo -NoProfile -NonInteractive -File $notify } }';
+	}
 	return `[ -n "$SUPERSET_HOME_DIR" ] && [ -x "$SUPERSET_HOME_DIR/${CLAUDE_DYNAMIC_NOTIFY_RELATIVE_PATH}" ] && SUPERSET_AGENT_ID=claude "$SUPERSET_HOME_DIR/${CLAUDE_DYNAMIC_NOTIFY_RELATIVE_PATH}" || true`;
 }
 
@@ -91,6 +96,8 @@ function isManagedClaudeHookCommand(
 ): boolean {
 	return (
 		command?.includes(notifyScriptPath) ||
+		command?.includes("notify.sh") ||
+		command?.includes("notify.ps1") ||
 		command?.includes(CLAUDE_DYNAMIC_NOTIFY_PATH_MARKER) ||
 		isSupersetManagedHookCommand(command, NOTIFY_SCRIPT_NAME)
 	);
@@ -193,33 +200,67 @@ export function getClaudeGlobalSettingsJsonContent(
 			eventName: "SessionEnd",
 			definition: { hooks: [{ type: "command", command: managedHookCommand }] },
 		},
-		{
-			eventName: "UserPromptSubmit",
-			definition: { hooks: [{ type: "command", command: managedHookCommand }] },
-		},
-		{
-			eventName: "Stop",
-			definition: { hooks: [{ type: "command", command: managedHookCommand }] },
-		},
-		{
-			eventName: "PostToolUse",
-			definition: {
-				matcher: "*",
-				hooks: [{ type: "command", command: managedHookCommand }],
+			{
+				eventName: "UserPromptSubmit",
+				definition: {
+					hooks: [
+						{
+						type: "command",
+						command: managedHookCommand,
+						...(IS_WINDOWS ? { shell: "powershell" as const } : {}),
+					},
+				],
+				},
+			},
+			{
+				eventName: "Stop",
+				definition: {
+				hooks: [
+					{
+						type: "command",
+						command: managedHookCommand,
+						...(IS_WINDOWS ? { shell: "powershell" as const } : {}),
+						},
+					],
+				},
+			},
+			{
+				eventName: "PostToolUse",
+				definition: {
+					matcher: "*",
+					hooks: [
+						{
+							type: "command",
+						command: managedHookCommand,
+						...(IS_WINDOWS ? { shell: "powershell" as const } : {}),
+					},
+				],
 			},
 		},
-		{
-			eventName: "PostToolUseFailure",
-			definition: {
-				matcher: "*",
-				hooks: [{ type: "command", command: managedHookCommand }],
+			{
+				eventName: "PostToolUseFailure",
+				definition: {
+					matcher: "*",
+					hooks: [
+						{
+							type: "command",
+						command: managedHookCommand,
+						...(IS_WINDOWS ? { shell: "powershell" as const } : {}),
+					},
+				],
 			},
 		},
-		{
-			eventName: "PermissionRequest",
-			definition: {
-				matcher: "*",
-				hooks: [{ type: "command", command: managedHookCommand }],
+			{
+				eventName: "PermissionRequest",
+				definition: {
+					matcher: "*",
+					hooks: [
+						{
+							type: "command",
+						command: managedHookCommand,
+						...(IS_WINDOWS ? { shell: "powershell" as const } : {}),
+					},
+				],
 			},
 		},
 	];
@@ -311,6 +352,8 @@ function isManagedCodexHookCommand(
 ): boolean {
 	return (
 		command?.includes(notifyScriptPath) ||
+		command?.includes("notify.sh") ||
+		command?.includes("notify.ps1") ||
 		isSupersetManagedHookCommand(command, NOTIFY_SCRIPT_NAME)
 	);
 }
@@ -405,18 +448,18 @@ export function getCodexGlobalHooksJsonContent(
 		eventName: "SessionStart" | "UserPromptSubmit" | "Stop";
 		definition: ClaudeHookDefinition;
 	}> = [
-		{
-			eventName: "SessionStart",
+			{
+				eventName: "SessionStart",
+				definition: { hooks: [{ type: "command", command: codexCommand }] },
+			},
+			{
+				eventName: "UserPromptSubmit",
 			definition: { hooks: [{ type: "command", command: codexCommand }] },
 		},
-		{
-			eventName: "UserPromptSubmit",
-			definition: { hooks: [{ type: "command", command: codexCommand }] },
-		},
-		{
-			eventName: "Stop",
-			definition: { hooks: [{ type: "command", command: codexCommand }] },
-		},
+			{
+				eventName: "Stop",
+				definition: { hooks: [{ type: "command", command: codexCommand }] },
+			},
 	];
 
 	for (const { eventName, definition } of managedEvents) {

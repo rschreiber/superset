@@ -6,9 +6,14 @@ import {
 	createWrapper,
 	writeFileIfChanged,
 } from "./agent-wrappers-common";
+import {
+	buildHookCommand,
+	getHookScriptName,
+	getHookTemplateFileName,
+} from "./hook-scripts";
 import { HOOKS_DIR } from "./paths";
 
-export const COPILOT_HOOK_SCRIPT_NAME = "copilot-hook.sh";
+export const COPILOT_HOOK_SCRIPT_NAME = getHookScriptName("copilot-hook");
 
 const COPILOT_HOOK_SIGNATURE = "# Superset copilot hook";
 const COPILOT_HOOK_VERSION = "v2";
@@ -17,7 +22,7 @@ export const COPILOT_HOOK_MARKER = `${COPILOT_HOOK_SIGNATURE} ${COPILOT_HOOK_VER
 const COPILOT_HOOK_TEMPLATE_PATH = path.join(
 	__dirname,
 	"templates",
-	"copilot-hook.template.sh",
+	getHookTemplateFileName("copilot-hook"),
 );
 
 export function getCopilotHookScriptPath(): string {
@@ -41,34 +46,37 @@ export function createCopilotHookScript(): void {
 }
 
 export function getCopilotHooksJsonContent(hookScriptPath: string): string {
+	const hookCommand = (eventName: string) =>
+		buildHookCommand(hookScriptPath, eventName);
+
 	const hooks = {
 		version: 1,
 		hooks: {
 			sessionStart: [
 				{
 					type: "command",
-					bash: `${hookScriptPath} sessionStart`,
+					command: hookCommand("sessionStart"),
 					timeoutSec: 5,
 				},
 			],
 			sessionEnd: [
 				{
 					type: "command",
-					bash: `${hookScriptPath} sessionEnd`,
+					command: hookCommand("sessionEnd"),
 					timeoutSec: 5,
 				},
 			],
 			userPromptSubmitted: [
 				{
 					type: "command",
-					bash: `${hookScriptPath} userPromptSubmitted`,
+					command: hookCommand("userPromptSubmitted"),
 					timeoutSec: 5,
 				},
 			],
 			postToolUse: [
 				{
 					type: "command",
-					bash: `${hookScriptPath} postToolUse`,
+					command: hookCommand("postToolUse"),
 					timeoutSec: 5,
 				},
 			],

@@ -5,8 +5,34 @@ import { SUPERSET_DIR_NAME } from "shared/constants";
 
 const SUPERSET_HOME_DIR_ENV = "SUPERSET_HOME_DIR";
 
-export const SUPERSET_HOME_DIR =
-	process.env[SUPERSET_HOME_DIR_ENV] || join(homedir(), SUPERSET_DIR_NAME);
+function expandWindowsEnvTokens(input: string): string {
+	return input.replace(/%([^%]+)%/g, (_match, name: string) => {
+		const value = process.env[name];
+		return value && value.trim().length > 0 ? value : `%${name}%`;
+	});
+}
+
+export function resolveSupersetHomeDir(
+	envValue: string | undefined,
+	defaultHomeDir: string,
+	platform: NodeJS.Platform = process.platform,
+): string {
+	const fallback = join(defaultHomeDir, SUPERSET_DIR_NAME);
+	const trimmed = envValue?.trim();
+	if (!trimmed) return fallback;
+
+	if (platform !== "win32") return trimmed;
+
+	const expanded = expandWindowsEnvTokens(trimmed);
+	// If unresolved %VAR% placeholders remain, avoid creating malformed paths.
+	if (expanded.includes("%")) return fallback;
+	return expanded;
+}
+
+export const SUPERSET_HOME_DIR = resolveSupersetHomeDir(
+	process.env[SUPERSET_HOME_DIR_ENV],
+	homedir(),
+);
 process.env[SUPERSET_HOME_DIR_ENV] = SUPERSET_HOME_DIR;
 
 export const SUPERSET_HOME_DIR_MODE = 0o700;

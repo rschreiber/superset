@@ -76,7 +76,15 @@ const DEBUG_CLIENT = process.env.SUPERSET_TERMINAL_DEBUG === "1";
 // Get from shared constants for multi-worktree support (imported at top of file)
 const SUPERSET_HOME_DIR = join(homedir(), SUPERSET_DIR_NAME);
 
-const SOCKET_PATH = join(SUPERSET_HOME_DIR, "terminal-host.sock");
+const SOCKET_FILE_PATH = join(SUPERSET_HOME_DIR, "terminal-host.sock");
+const PIPE_NAME = `${SUPERSET_DIR_NAME}-terminal-host`.replace(
+	/[^a-zA-Z0-9_-]/g,
+	"-",
+);
+const SOCKET_PATH =
+	process.platform === "win32"
+		? `\\\\.\\pipe\\${PIPE_NAME}`
+		: SOCKET_FILE_PATH;
 const TOKEN_PATH = join(SUPERSET_HOME_DIR, "terminal-host.token");
 const PID_PATH = join(SUPERSET_HOME_DIR, "terminal-host.pid");
 const SPAWN_LOCK_PATH = join(SUPERSET_HOME_DIR, "terminal-host.spawn.lock");
@@ -84,7 +92,7 @@ const SCRIPT_MTIME_PATH = join(SUPERSET_HOME_DIR, "terminal-host.mtime");
 
 // Connection timeouts
 const CONNECT_TIMEOUT_MS = 5000;
-const SPAWN_WAIT_MS = 2000;
+const SPAWN_WAIT_MS = process.platform === "win32" ? 5000 : 2000;
 const REQUEST_TIMEOUT_MS = 30000;
 const SPAWN_LOCK_TIMEOUT_MS = 10000; // Max time to hold spawn lock
 
@@ -282,10 +290,14 @@ export class TerminalHostClient extends EventEmitter {
 		this.connectionState = ConnectionState.CONNECTING;
 
 		try {
-			const socketPathExisted = existsSync(SOCKET_PATH);
+			const socketPathExisted =
+				process.platform === "win32" || existsSync(SOCKET_PATH);
 			const connected = await this.tryConnectControl();
 			if (!connected) {
 				this.resetConnectionState({ emitDisconnected: false });
+				if (process.platform === "win32") {
+					return false;
+				}
 				if (!socketPathExisted && !existsSync(SOCKET_PATH)) {
 					return false;
 				}
@@ -342,7 +354,7 @@ export class TerminalHostClient extends EventEmitter {
 			return true;
 		}
 
-		if (!existsSync(SOCKET_PATH)) {
+		if (process.platform !== "win32" && !existsSync(SOCKET_PATH)) {
 			return false;
 		}
 
@@ -550,7 +562,7 @@ export class TerminalHostClient extends EventEmitter {
 
 	private async tryConnectControl(): Promise<boolean> {
 		return new Promise((resolve) => {
-			if (!existsSync(SOCKET_PATH)) {
+			if (process.platform !== "win32" && !existsSync(SOCKET_PATH)) {
 				resolve(false);
 				return;
 			}
@@ -598,7 +610,7 @@ export class TerminalHostClient extends EventEmitter {
 
 	private async tryConnectStream(): Promise<boolean> {
 		return new Promise((resolve) => {
-			if (!existsSync(SOCKET_PATH)) {
+			if (process.platform !== "win32" && !existsSync(SOCKET_PATH)) {
 				resolve(false);
 				return;
 			}
@@ -952,7 +964,7 @@ export class TerminalHostClient extends EventEmitter {
 	}: {
 		killSessions?: boolean;
 	} = {}): Promise<void> {
-		if (!existsSync(SOCKET_PATH)) return;
+		if (process.platform !== "win32" && !existsSync(SOCKET_PATH)) return;
 
 		const token = this.readAuthToken();
 
@@ -1047,7 +1059,7 @@ export class TerminalHostClient extends EventEmitter {
 		const timeoutMs = 2000;
 
 		while (Date.now() - startTime < timeoutMs) {
-			if (!existsSync(SOCKET_PATH)) return;
+			if (process.platform !== "win32" && !existsSync(SOCKET_PATH)) return;
 			const live = await this.isSocketLive();
 			if (!live) return;
 			await this.sleep(100);
@@ -1064,7 +1076,7 @@ export class TerminalHostClient extends EventEmitter {
 	 */
 	private isSocketLive(): Promise<boolean> {
 		return new Promise((resolve) => {
-			if (!existsSync(SOCKET_PATH)) {
+			if (process.platform !== "win32" && !existsSync(SOCKET_PATH)) {
 				resolve(false);
 				return;
 			}
@@ -1146,7 +1158,7 @@ export class TerminalHostClient extends EventEmitter {
 	private async spawnDaemon(): Promise<void> {
 		// Check if socket is live first - this is the authoritative check
 		// PID file can be stale if daemon crashed and PID was reused by another process
-		if (existsSync(SOCKET_PATH)) {
+		if (process.platform !== "win32" && existsSync(SOCKET_PATH)) {
 			const isLive = await this.isSocketLive();
 			if (isLive) {
 				if (DEBUG_CLIENT) {
@@ -1319,9 +1331,7 @@ export class TerminalHostClient extends EventEmitter {
 		const startTime = Date.now();
 
 		while (Date.now() - startTime < SPAWN_WAIT_MS) {
-			if (existsSync(SOCKET_PATH)) {
-				// Give it a moment to start listening
-				await this.sleep(200);
+			if (await this.isSocketLive()) {
 				return;
 			}
 			await this.sleep(100);

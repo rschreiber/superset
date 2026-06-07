@@ -54,6 +54,11 @@ export function TerminalPane({
 	onOpenFile,
 	onRevealPath,
 }: TerminalPaneProps) {
+	const normalizeLaunchInput = useCallback((command: string): string => {
+		if (command.endsWith("\n") || command.endsWith("\r")) return command;
+		return `${command}${process.platform === "win32" ? "\r" : "\n"}`;
+	}, []);
+
 	const filePolicy = useTerminalFilePolicy();
 	const urlPolicy = useTerminalUrlPolicy();
 	const {

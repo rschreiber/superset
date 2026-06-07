@@ -37,3 +37,46 @@ ls -la release/*-linux.yml
 ```
 
 If both files exist, packaging produced the Linux artifact + updater metadata that `electron-updater` expects.
+
+# Windows (NSIS) local build
+
+From `apps/desktop`:
+
+```bash
+bun run clean:dev
+bun run compile:app
+bun run package -- --publish never --config electron-builder.ts --win --x64
+```
+
+`prepackage` now runs `prepare:native-binaries` automatically to fetch the
+Electron `better-sqlite3` binding before packaging.
+
+Expected outputs in `apps/desktop/release/`:
+
+- `*.exe`
+- `latest.yml` (Windows auto-update manifest)
+
+# Windows auto-update verification (local)
+
+From `apps/desktop` after packaging:
+
+```bash
+ls -la release/*.exe
+ls -la release/latest.yml
+```
+
+If both files exist, packaging produced the Windows installer + updater metadata that `electron-updater` expects.
+
+# Windows native binding troubleshooting
+
+If the app crashes on launch with `better-sqlite3` binding lookup errors, run:
+
+```bash
+bun run prepare:native-binaries
+```
+
+Then rebuild the installer:
+
+```bash
+bun run package -- --publish never --config electron-builder.ts --win --x64
+```

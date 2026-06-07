@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { chmodSync, mkdirSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { delimiter, dirname, resolve } from "node:path";
 import { config } from "dotenv";
 
 type SupportedPlatform = "darwin" | "linux" | "win32";
@@ -62,6 +62,13 @@ function run(
 
 function buildCliBuildEnv(): NodeJS.ProcessEnv {
 	const env = { ...process.env };
+	const bunDir = dirname(process.execPath);
+	const pathKey = process.platform === "win32" ? "Path" : "PATH";
+	const currentPath = env[pathKey] ?? env.PATH ?? env.Path ?? "";
+	const pathEntries = currentPath.split(delimiter).filter(Boolean);
+	if (!pathEntries.includes(bunDir)) {
+		env[pathKey] = [bunDir, ...pathEntries].join(delimiter);
+	}
 	const apiUrl =
 		process.env.SUPERSET_API_URL || process.env.NEXT_PUBLIC_API_URL;
 	const webUrl =
@@ -91,7 +98,7 @@ const outfile = resolve(
 mkdirSync(dirname(outfile), { recursive: true });
 
 await run(
-	"bun",
+	process.execPath,
 	["run", "build", `--target=${getBunTarget()}`, `--outfile=${outfile}`],
 	{
 		cwd: cliDir,

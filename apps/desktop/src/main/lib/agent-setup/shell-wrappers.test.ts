@@ -271,6 +271,19 @@ fi
 		expect(args[1]).toContain("echo ok");
 	});
 
+	it("uses cmd.exe-compatible args for Windows cmd shell", () => {
+		const args = getCommandShellArgs("C:\\Windows\\System32\\cmd.exe", "echo ok");
+		expect(args).toEqual(["/d", "/s", "/c", "echo ok"]);
+	});
+
+	it("uses PowerShell-compatible args without shell prelude", () => {
+		const args = getCommandShellArgs(
+			"C:\\Program Files\\PowerShell\\7\\pwsh.exe",
+			"Write-Output ok",
+		);
+		expect(args).toEqual(["-NoProfile", "-Command", "Write-Output ok"]);
+	});
+
 	it("uses managed wrappers for non-interactive commands even if shell config rewrites PATH", () => {
 		createBashWrapper(TEST_PATHS);
 

@@ -54,6 +54,21 @@ async function refreshRepoContext(
 
 		return context;
 	} catch (error) {
+		const isMissingGitHubCli =
+			typeof error === "object" &&
+			error !== null &&
+			"code" in error &&
+			error.code === "ENOENT";
+		if (isMissingGitHubCli) {
+			const originUrl = await getOriginUrl(worktreePath);
+			if (originUrl) {
+				return {
+					repoUrl: originUrl,
+					upstreamUrl: originUrl,
+					isFork: false,
+				};
+			}
+		}
 		console.warn("[GitHub] Failed to refresh repo context:", error);
 		return null;
 	}

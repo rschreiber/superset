@@ -1,15 +1,20 @@
 import fs from "node:fs";
 import path from "node:path";
 import { env } from "shared/env.shared";
+import {
+	buildHookCommand,
+	getHookScriptName,
+	getHookTemplateFileName,
+} from "./hook-scripts";
 import { HOOKS_DIR } from "./paths";
 
-export const NOTIFY_SCRIPT_NAME = "notify.sh";
+export const NOTIFY_SCRIPT_NAME = getHookScriptName("notify");
 export const NOTIFY_SCRIPT_MARKER = "# Superset agent notification hook v3";
 
 const NOTIFY_SCRIPT_TEMPLATE_PATH = path.join(
 	__dirname,
 	"templates",
-	"notify-hook.template.sh",
+	getHookTemplateFileName("notify-hook"),
 );
 
 function writeFileIfChanged(
@@ -42,6 +47,10 @@ export function getNotifyScriptContent(): string {
 	return template
 		.replaceAll("{{MARKER}}", NOTIFY_SCRIPT_MARKER)
 		.replaceAll("{{DEFAULT_PORT}}", String(env.DESKTOP_NOTIFICATIONS_PORT));
+}
+
+export function getNotifyHookCommand(...args: string[]): string {
+	return buildHookCommand(getNotifyScriptPath(), ...args);
 }
 
 export function createNotifyScript(): void {

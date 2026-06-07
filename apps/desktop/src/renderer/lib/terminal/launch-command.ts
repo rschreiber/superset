@@ -31,7 +31,8 @@ interface LaunchCommandInPaneOptions {
 }
 
 export function normalizeTerminalCommand(command: string): string {
-	return command.endsWith("\n") ? command : `${command}\n`;
+	if (command.endsWith("\n") || command.endsWith("\r")) return command;
+	return `${command}${process.platform === "win32" ? "\r" : "\n"}`;
 }
 
 interface WriteCommandInPaneOptions {

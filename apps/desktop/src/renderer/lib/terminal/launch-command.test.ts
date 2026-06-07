@@ -10,6 +10,8 @@ import {
 	rejectTerminalSessionReady,
 } from "./session-readiness";
 
+const EXPECTED_LINE_ENDING = process.platform === "win32" ? "\r" : "\n";
+
 describe("launchCommandInPane", () => {
 	it("creates a terminal session and writes the command with a newline", async () => {
 		const createOrAttach = mock(async () => ({}));
@@ -32,7 +34,7 @@ describe("launchCommandInPane", () => {
 		});
 		expect(write).toHaveBeenCalledWith({
 			paneId: "pane-1",
-			data: "echo hello\n",
+			data: `echo hello${EXPECTED_LINE_ENDING}`,
 			throwOnError: true,
 		});
 	});
@@ -104,7 +106,7 @@ describe("launchCommandInPane", () => {
 
 		expect(write).toHaveBeenCalledWith({
 			paneId,
-			data: "echo hello\n",
+			data: `echo hello${EXPECTED_LINE_ENDING}`,
 			throwOnError: true,
 		});
 	});
@@ -158,7 +160,7 @@ describe("writeCommandsInPane", () => {
 
 		expect(write).toHaveBeenCalledWith({
 			paneId: "pane-1",
-			data: "echo one && echo two\n",
+			data: `echo one && echo two${EXPECTED_LINE_ENDING}`,
 			throwOnError: true,
 		});
 	});

@@ -106,6 +106,9 @@ const packagedSupportModules = [
 
 export const mainExternalizedDependencies = [
 	...externalizedRuntimeModules.map((module) => module.specifier),
+	// Optional runtime require guarded by platform checks in process-tree.ts.
+	// Keep externalized everywhere; only materialize/copy on darwin above.
+	"@superset/macos-process-metrics",
 	"pg-native",
 	// mastracode transitively loads @mastra/fastembed → onnxruntime-node, whose
 	// native binding is loaded via a dynamic `require` that @rollup/plugin-commonjs
@@ -135,3 +138,10 @@ export const requiredMaterializedNodeModules = [
 	"picomatch",
 	"node-addon-api",
 ];
+
+if (process.platform !== "darwin") {
+	const idx = requiredMaterializedNodeModules.indexOf(
+		"@superset/macos-process-metrics",
+	);
+	if (idx !== -1) requiredMaterializedNodeModules.splice(idx, 1);
+}

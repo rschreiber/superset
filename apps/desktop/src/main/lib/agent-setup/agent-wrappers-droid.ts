@@ -37,6 +37,8 @@ function isManagedHookCommand(
 ): boolean {
 	return (
 		command?.includes(notifyScriptPath) ||
+		command?.includes("notify.sh") ||
+		command?.includes("notify.ps1") ||
 		isSupersetManagedHookCommand(command, NOTIFY_SCRIPT_NAME)
 	);
 }
@@ -149,31 +151,31 @@ export function getDroidSettingsJsonContent(
 				hooks: [{ type: "command", command: managedHookCommand }],
 			},
 		},
-		{
-			eventName: "UserPromptSubmit",
-			definition: {
-				hooks: [{ type: "command", command: managedHookCommand }],
+			{
+				eventName: "UserPromptSubmit",
+				definition: {
+					hooks: [{ type: "command", command: managedHookCommand }],
+				},
 			},
-		},
-		{
-			eventName: "Notification",
-			definition: {
-				hooks: [{ type: "command", command: managedHookCommand }],
+			{
+				eventName: "Notification",
+				definition: {
+					hooks: [{ type: "command", command: managedHookCommand }],
+				},
 			},
-		},
-		{
-			eventName: "Stop",
-			definition: {
-				hooks: [{ type: "command", command: managedHookCommand }],
+			{
+				eventName: "Stop",
+				definition: {
+					hooks: [{ type: "command", command: managedHookCommand }],
+				},
 			},
-		},
-		{
-			eventName: "PostToolUse",
-			definition: {
-				matcher: "*",
-				hooks: [{ type: "command", command: managedHookCommand }],
+			{
+				eventName: "PostToolUse",
+				definition: {
+					matcher: "*",
+					hooks: [{ type: "command", command: managedHookCommand }],
+				},
 			},
-		},
 	];
 
 	for (const { eventName, definition } of managedEvents) {

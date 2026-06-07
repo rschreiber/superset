@@ -9,9 +9,14 @@ import {
 	reconcileManagedEntries,
 	writeFileIfChanged,
 } from "./agent-wrappers-common";
+import {
+	buildHookCommand,
+	getHookScriptName,
+	getHookTemplateFileName,
+} from "./hook-scripts";
 import { HOOKS_DIR } from "./paths";
 
-export const CURSOR_HOOK_SCRIPT_NAME = "cursor-hook.sh";
+export const CURSOR_HOOK_SCRIPT_NAME = getHookScriptName("cursor-hook");
 
 const CURSOR_HOOK_SIGNATURE = "# Superset cursor hook";
 const CURSOR_HOOK_VERSION = "v3";
@@ -20,7 +25,7 @@ export const CURSOR_HOOK_MARKER = `${CURSOR_HOOK_SIGNATURE} ${CURSOR_HOOK_VERSIO
 const CURSOR_HOOK_TEMPLATE_PATH = path.join(
 	__dirname,
 	"templates",
-	"cursor-hook.template.sh",
+	getHookTemplateFileName("cursor-hook"),
 );
 
 interface CursorHookEntry {
@@ -75,15 +80,15 @@ export function getCursorHooksJsonContent(hookScriptPath: string): string {
 	}
 
 	const ourHooks: Record<string, CursorHookEntry> = {
-		sessionStart: { command: `${hookScriptPath} SessionStart` },
-		sessionEnd: { command: `${hookScriptPath} SessionEnd` },
-		beforeSubmitPrompt: { command: `${hookScriptPath} Start` },
-		stop: { command: `${hookScriptPath} Stop` },
+		sessionStart: { command: buildHookCommand(hookScriptPath, "SessionStart") },
+		sessionEnd: { command: buildHookCommand(hookScriptPath, "SessionEnd") },
+		beforeSubmitPrompt: { command: buildHookCommand(hookScriptPath, "Start") },
+		stop: { command: buildHookCommand(hookScriptPath, "Stop") },
 		beforeShellExecution: {
-			command: `${hookScriptPath} PermissionRequest`,
+			command: buildHookCommand(hookScriptPath, "PermissionRequest"),
 		},
 		beforeMCPExecution: {
-			command: `${hookScriptPath} PermissionRequest`,
+			command: buildHookCommand(hookScriptPath, "PermissionRequest"),
 		},
 	};
 

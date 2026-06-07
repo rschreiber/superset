@@ -80,6 +80,31 @@ describe("resolveAgentConfigs", () => {
 		});
 	});
 
+	test("sanitizes deprecated --full-auto from codex overrides", () => {
+		const codex = resolveAgentConfigs({
+			overrideEnvelope: {
+				version: 1,
+				presets: [
+					{
+						id: "codex",
+						command:
+							'codex --full-auto -c model_reasoning_effort="high" --sandbox workspace-write',
+						promptCommand:
+							'codex --full-auto -c model_reasoning_effort="high" --sandbox workspace-write --',
+					},
+				],
+			},
+		}).find((preset) => preset.id === "codex");
+
+		expect(codex?.kind).toBe("terminal");
+		expect(codex?.command).not.toContain("--full-auto");
+		expect(codex?.promptCommand).not.toContain("--full-auto");
+		expect(codex?.command).toContain("--sandbox danger-full-access");
+		expect(codex?.promptCommand).toContain(
+			"--sandbox danger-full-access --",
+		);
+	});
+
 	test("includes custom terminal configs from stored definitions", () => {
 		const custom = resolveAgentConfigs({
 			customDefinitions: [

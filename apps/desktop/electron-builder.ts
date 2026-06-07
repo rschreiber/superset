@@ -92,8 +92,9 @@ const config: Configuration = {
 		"!**/.DS_Store",
 	],
 
-	// Rebuild native modules for Electron's Node.js version
-	npmRebuild: true,
+	// Native modules are prepared in prepackage scripts; avoid requiring local
+	// Visual Studio toolchains during packaging on Windows.
+	npmRebuild: false,
 
 	// macOS DMG installer
 	dmg: {

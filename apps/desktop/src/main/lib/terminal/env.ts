@@ -1,6 +1,7 @@
-import { exec } from "node:child_process";
+import { exec, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
+import path from "node:path";
 import defaultShell from "default-shell";
 import { env } from "shared/env.shared";
 import { getShellEnv } from "../agent-setup/shell-wrappers";
@@ -42,7 +43,7 @@ function startLocaleProbe(): void {
  */
 export const HOOK_PROTOCOL_VERSION = "2";
 
-export const FALLBACK_SHELL = os.platform() === "win32" ? "cmd.exe" : "/bin/sh";
+export const FALLBACK_SHELL = os.platform() === "win32" ? "pwsh.exe" : "/bin/sh";
 export const SHELL_CRASH_THRESHOLD_MS = 1000;
 
 type DefaultShellModuleShape =
@@ -73,15 +74,47 @@ export function normalizeDefaultShell(
 }
 
 export function getDefaultShell(): string {
-	const resolvedDefaultShell = normalizeDefaultShell(defaultShell);
-	if (resolvedDefaultShell) {
-		return resolvedDefaultShell;
-	}
-
 	const platform = os.platform();
 
 	if (platform === "win32") {
-		return process.env.COMSPEC || "powershell.exe";
+		const programFiles = process.env.ProgramFiles || "C:\\Program Files";
+		const programW6432 = process.env.ProgramW6432 || programFiles;
+		const userHome = process.env.USERPROFILE || os.homedir();
+		const systemRoot = process.env.SystemRoot || "C:\\Windows";
+
+		const pwshCandidates = [
+			path.join(programFiles, "PowerShell", "7", "pwsh.exe"),
+			path.join(programW6432, "PowerShell", "7", "pwsh.exe"),
+			path.join(userHome, ".dotnet", "tools", "pwsh.exe"),
+		];
+		for (const candidate of pwshCandidates) {
+			if (fs.existsSync(candidate)) return candidate;
+		}
+
+		const windowsPowerShell = path.join(
+			systemRoot,
+			"System32",
+			"WindowsPowerShell",
+			"v1.0",
+			"powershell.exe",
+		);
+		if (fs.existsSync(windowsPowerShell)) return windowsPowerShell;
+
+		// Final pwsh fallback: honor PATH resolution (e.g. ~/.dotnet/tools/pwsh.exe).
+		const wherePwsh = spawnSync("where.exe", ["pwsh.exe"], {
+			stdio: "pipe",
+			windowsHide: true,
+		});
+		if (wherePwsh.status === 0) {
+			return "pwsh.exe";
+		}
+
+		return "pwsh.exe";
+	}
+
+	const resolvedDefaultShell = normalizeDefaultShell(defaultShell);
+	if (resolvedDefaultShell) {
+		return resolvedDefaultShell;
 	}
 
 	if (process.env.SHELL) {

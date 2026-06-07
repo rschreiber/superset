@@ -22,9 +22,10 @@
 		"dev": "cross-env NODE_ENV=development NODE_OPTIONS=--max-old-space-size=8192 electron-vite dev --watch",
 		"compile:app": "cross-env NODE_OPTIONS=--max-old-space-size=8192 electron-vite build && bun run bundle:cli && bun run scripts/check-pty-daemon-bundle.ts",
 		"check:pty-daemon-bundle": "bun run scripts/check-pty-daemon-bundle.ts",
+		"prepare:native-binaries": "bun run scripts/prepare-native-binaries.ts",
 		"copy:native-modules": "bun run scripts/copy-native-modules.ts",
 		"validate:native-runtime": "bun run scripts/validate-native-runtime.ts",
-		"prebuild": "bun run clean:dev && bun run generate:icons && bun run compile:app && bun run copy:native-modules && bun run validate:native-runtime",
+		"prebuild": "bun run clean:dev && bun run generate:icons && bun run compile:app && bun run prepare:native-binaries && bun run copy:native-modules && bun run validate:native-runtime",
 		"build": "cross-env CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --publish never",
 		"prepackage": "bun run bundle:cli && bun run copy:native-modules && bun run validate:native-runtime",
 		"package": "electron-builder --config electron-builder.ts",
@@ -36,7 +37,7 @@
 		"typecheck": "tsc --noEmit",
 		"test": "bun test"
 	},
-	"dependencies": {
+		"dependencies": {
 		"@ai-sdk/anthropic": "3.0.64",
 		"@ai-sdk/openai": "3.0.36",
 		"@ai-sdk/react": "3.0.143",
@@ -89,7 +90,6 @@
 		"@superset/db": "workspace:*",
 		"@superset/host-service": "workspace:*",
 		"@superset/local-db": "workspace:*",
-		"@superset/macos-process-metrics": "workspace:*",
 		"@superset/panes": "workspace:*",
 		"@superset/port-scanner": "workspace:*",
 		"@superset/pty-daemon": "workspace:*",
@@ -240,10 +240,13 @@
 		"utf-8-validate": "6.0.6",
 		"uuid": "14.0.0",
 		"zod": "4.3.6",
-		"zustand": "5.0.12"
-	},
-	"devDependencies": {
-		"@sentry/vite-plugin": "4.9.1",
+			"zustand": "5.0.12"
+		},
+		"optionalDependencies": {
+			"@superset/macos-process-metrics": "workspace:*"
+		},
+		"devDependencies": {
+			"@sentry/vite-plugin": "4.9.1",
 		"@superset/typescript": "workspace:*",
 		"@tailwindcss/vite": "4.2.2",
 		"@tanstack/router-cli": "1.166.23",

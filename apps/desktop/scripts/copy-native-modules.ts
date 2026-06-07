@@ -23,6 +23,7 @@ import {
 	readFileSync,
 	realpathSync,
 	rmSync,
+	unlinkSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { satisfies } from "semver";
@@ -98,7 +99,11 @@ function copyModuleIfSymlink(
 		console.log(`    Real path: ${realPath}`);
 
 		// Remove the symlink
-		rmSync(modulePath);
+		try {
+			unlinkSync(modulePath);
+		} catch {
+			rmSync(modulePath, { recursive: true, force: true });
+		}
 
 		// Copy the actual files
 		cpSync(realPath, modulePath, { recursive: true });

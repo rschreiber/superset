@@ -8,8 +8,10 @@
  * - Output capture to disk
  */
 
-import { type ChildProcess, spawn } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { existsSync } from "node:fs";
 import type { Socket } from "node:net";
+import { homedir } from "node:os";
 import * as path from "node:path";
 import {
 	createScanState,
@@ -1166,7 +1168,37 @@ export class Session {
 	 */
 	private getDefaultShell(): string {
 		if (process.platform === "win32") {
-			return process.env.COMSPEC || "cmd.exe";
+			const programFiles = process.env.ProgramFiles || "C:\\Program Files";
+			const programW6432 = process.env.ProgramW6432 || programFiles;
+			const systemRoot = process.env.SystemRoot || "C:\\Windows";
+			const userHome = process.env.USERPROFILE || homedir();
+
+			const pwshCandidates = [
+				path.join(programFiles, "PowerShell", "7", "pwsh.exe"),
+				path.join(programW6432, "PowerShell", "7", "pwsh.exe"),
+				path.join(userHome, ".dotnet", "tools", "pwsh.exe"),
+			];
+			for (const candidate of pwshCandidates) {
+				if (existsSync(candidate)) return candidate;
+			}
+
+			const windowsPowerShell = path.join(
+				systemRoot,
+				"System32",
+				"WindowsPowerShell",
+				"v1.0",
+				"powershell.exe",
+			);
+			if (existsSync(windowsPowerShell)) return windowsPowerShell;
+
+			// Final pwsh fallback: honor PATH resolution (e.g. ~/.dotnet/tools/pwsh.exe).
+			const wherePwsh = spawnSync("where.exe", ["pwsh.exe"], {
+				stdio: "pipe",
+				windowsHide: true,
+			});
+			if (wherePwsh.status === 0) return "pwsh.exe";
+
+			return "pwsh.exe";
 		}
 		return process.env.SHELL || "/bin/zsh";
 	}

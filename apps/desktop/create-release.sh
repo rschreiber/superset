@@ -537,6 +537,7 @@ else
         echo -e "${BLUE}Direct download:${NC}"
         echo "  • ${LATEST_URL}/download/Superset-arm64.dmg"
         echo "  • ${LATEST_URL}/download/Superset-x64.AppImage"
+        echo "  • ${LATEST_URL}/download/Superset-x64.exe"
         echo ""
     else
         success "Draft release created!"

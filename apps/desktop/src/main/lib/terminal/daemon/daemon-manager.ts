@@ -42,6 +42,7 @@ export class DaemonTerminalManager extends EventEmitter {
 		CREATE_OR_ATTACH_CONCURRENCY,
 	);
 	private daemonAliveSessionIds = new Set<string>();
+	private daemonSessionShellById = new Map<string, string>();
 	private daemonSessionIdsHydrated = false;
 
 	private historyManager = new HistoryManager();
@@ -97,6 +98,7 @@ export class DaemonTerminalManager extends EventEmitter {
 			const response = await this.listExistingDaemonSessions();
 			if (response.sessions.length === 0) {
 				this.daemonAliveSessionIds.clear();
+				this.daemonSessionShellById.clear();
 				this.daemonSessionIdsHydrated = true;
 				return;
 			}
@@ -134,6 +136,9 @@ export class DaemonTerminalManager extends EventEmitter {
 			this.daemonAliveSessionIds = new Set(
 				preservedSessions.map((session) => session.sessionId),
 			);
+			this.daemonSessionShellById = new Map(
+				preservedSessions.map((session) => [session.sessionId, session.shell]),
+			);
 			this.daemonSessionIdsHydrated = true;
 
 			// Enable port scanning before user opens terminal tabs
@@ -166,6 +171,11 @@ export class DaemonTerminalManager extends EventEmitter {
 			const response = await this.listExistingDaemonSessions();
 			this.daemonAliveSessionIds = new Set(
 				response.sessions.filter((s) => s.isAlive).map((s) => s.sessionId),
+			);
+			this.daemonSessionShellById = new Map(
+				response.sessions
+					.filter((s) => s.isAlive)
+					.map((session) => [session.sessionId, session.shell]),
 			);
 			this.daemonSessionIdsHydrated = true;
 		} catch (error) {
@@ -203,6 +213,7 @@ export class DaemonTerminalManager extends EventEmitter {
 			(sessionId: string, exitCode: number, signal?: number) => {
 				const paneId = sessionId;
 				this.daemonAliveSessionIds.delete(paneId);
+				this.daemonSessionShellById.delete(paneId);
 
 				const session = this.sessions.get(paneId);
 				if (session) {
@@ -239,6 +250,7 @@ export class DaemonTerminalManager extends EventEmitter {
 				active_session_count: activeSessionCount,
 			});
 			this.daemonAliveSessionIds.clear();
+			this.daemonSessionShellById.clear();
 			this.daemonSessionIdsHydrated = false;
 			for (const [paneId, session] of this.sessions.entries()) {
 				if (session.isAlive) {
@@ -253,6 +265,7 @@ export class DaemonTerminalManager extends EventEmitter {
 		this.client.on("error", (error: Error) => {
 			console.error("[DaemonTerminalManager] Client error:", error.message);
 			this.daemonAliveSessionIds.clear();
+			this.daemonSessionShellById.clear();
 			this.daemonSessionIdsHydrated = false;
 			for (const [paneId, session] of this.sessions.entries()) {
 				if (session.isAlive) {
@@ -271,6 +284,7 @@ export class DaemonTerminalManager extends EventEmitter {
 
 				if (error.includes("Session not found")) {
 					this.daemonAliveSessionIds.delete(paneId);
+					this.daemonSessionShellById.delete(paneId);
 					const session = this.sessions.get(paneId);
 					if (session) {
 						session.isAlive = false;
@@ -349,8 +363,27 @@ export class DaemonTerminalManager extends EventEmitter {
 		this.daemonAliveSessionIds = new Set(
 			response.sessions.filter((s) => s.isAlive).map((s) => s.sessionId),
 		);
+		this.daemonSessionShellById = new Map(
+			response.sessions
+				.filter((s) => s.isAlive)
+				.map((session) => [session.sessionId, session.shell]),
+		);
 		this.daemonSessionIdsHydrated = true;
 		return response;
+	}
+
+	private normalizeShellName(shell: string): string {
+		const normalized = shell.replace(/\\/g, "/").toLowerCase();
+		const segments = normalized.split("/");
+		return segments.at(-1) || normalized;
+	}
+
+	private shouldReplaceExistingShell(existingShell: string, desiredShell: string) {
+		const existing = this.normalizeShellName(existingShell);
+		const desired = this.normalizeShellName(desiredShell);
+		if (existing === desired) return false;
+		// On Windows, any mismatch indicates stale persisted shell state.
+		return process.platform === "win32";
 	}
 
 	private async doCreateOrAttach(
@@ -407,7 +440,34 @@ export class DaemonTerminalManager extends EventEmitter {
 
 			await this.ensureDaemonSessionIdsHydrated();
 			throwIfAborted(signal);
-			const daemonHasSession = this.daemonAliveSessionIds.has(paneId);
+			let daemonHasSession = this.daemonAliveSessionIds.has(paneId);
+			const shell = getDefaultShell();
+			const existingShell = this.daemonSessionShellById.get(paneId);
+			if (process.platform === "win32") {
+				console.log(
+					`[DaemonTerminalManager] shell-select pane=${paneId} desired=${shell} existing=${existingShell ?? "none"} daemonHasSession=${daemonHasSession}`,
+				);
+			}
+			if (
+				daemonHasSession &&
+				existingShell &&
+				this.shouldReplaceExistingShell(existingShell, shell)
+			) {
+				console.log(
+					`[DaemonTerminalManager] Replacing session ${paneId} shell ${existingShell} -> ${shell}`,
+				);
+				try {
+					await this.client.kill({ sessionId: paneId, deleteHistory: false });
+				} catch (error) {
+					const message = error instanceof Error ? error.message : String(error);
+					if (!message.toLowerCase().includes("not found")) {
+						throw error;
+					}
+				}
+				this.daemonAliveSessionIds.delete(paneId);
+				this.daemonSessionShellById.delete(paneId);
+				daemonHasSession = false;
+			}
 
 			if (!daemonHasSession && !skipColdRestore) {
 				const coldRestoreResult = await this.attemptColdRestore({
@@ -427,7 +487,6 @@ export class DaemonTerminalManager extends EventEmitter {
 				throwIfAborted(signal);
 			}
 
-			const shell = getDefaultShell();
 			const env = buildTerminalEnv({
 				shell,
 				paneId,
@@ -493,6 +552,7 @@ export class DaemonTerminalManager extends EventEmitter {
 			throwIfAborted(signal);
 
 			this.daemonAliveSessionIds.add(paneId);
+			this.daemonSessionShellById.set(paneId, shell);
 
 			const sessionCwd = response.snapshot.cwd || cwd || "";
 			const effectiveCols = response.snapshot.cols || cols;
@@ -931,6 +991,7 @@ export class DaemonTerminalManager extends EventEmitter {
 
 		this.sessions.clear();
 		this.daemonAliveSessionIds.clear();
+		this.daemonSessionShellById.clear();
 		this.daemonSessionIdsHydrated = false;
 		this.coldRestoreInfo.clear();
 		this.killedSessionTombstones.clear();
@@ -969,6 +1030,7 @@ export class DaemonTerminalManager extends EventEmitter {
 			portManager.unregisterSession(paneId);
 		}
 		this.daemonAliveSessionIds.clear();
+		this.daemonSessionShellById.clear();
 		this.daemonSessionIdsHydrated = true;
 		this.coldRestoreInfo.clear();
 		this.sessions.clear();
@@ -986,6 +1048,7 @@ export class DaemonTerminalManager extends EventEmitter {
 
 		this.sessions.clear();
 		this.daemonAliveSessionIds.clear();
+		this.daemonSessionShellById.clear();
 		this.daemonSessionIdsHydrated = false;
 		this.coldRestoreInfo.clear();
 		this.killedSessionTombstones.clear();

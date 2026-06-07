@@ -9,9 +9,14 @@ import {
 	reconcileManagedEntries,
 	writeFileIfChanged,
 } from "./agent-wrappers-common";
+import {
+	buildHookCommand,
+	getHookScriptName,
+	getHookTemplateFileName,
+} from "./hook-scripts";
 import { HOOKS_DIR } from "./paths";
 
-export const GEMINI_HOOK_SCRIPT_NAME = "gemini-hook.sh";
+export const GEMINI_HOOK_SCRIPT_NAME = getHookScriptName("gemini-hook");
 
 const GEMINI_HOOK_SIGNATURE = "# Superset gemini hook";
 const GEMINI_HOOK_VERSION = "v3";
@@ -20,7 +25,7 @@ export const GEMINI_HOOK_MARKER = `${GEMINI_HOOK_SIGNATURE} ${GEMINI_HOOK_VERSIO
 const GEMINI_HOOK_TEMPLATE_PATH = path.join(
 	__dirname,
 	"templates",
-	"gemini-hook.template.sh",
+	getHookTemplateFileName("gemini-hook"),
 );
 
 interface GeminiHookConfig {
@@ -94,7 +99,7 @@ export function getGeminiSettingsJsonContent(hookScriptPath: string): string {
 		const current = existing.hooks[eventName];
 		const desiredEntries: GeminiHookDefinition[] = [
 			{
-				hooks: [{ type: "command", command: hookScriptPath }],
+				hooks: [{ type: "command", command: buildHookCommand(hookScriptPath) }],
 			},
 		];
 		const { entries } = reconcileManagedEntries({

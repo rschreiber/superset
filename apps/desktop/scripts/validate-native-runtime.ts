@@ -425,6 +425,25 @@ function validateNativeModulesPrepared(): void {
 			`[validate:native-runtime] OK: platform ast-grep package present (${astGrepCandidates.join(" | ")})`,
 		);
 	}
+
+	const betterSqliteBinaryPath = join(
+		nodeModulesDir,
+		"better-sqlite3",
+		"build",
+		"Release",
+		"better_sqlite3.node",
+	);
+	assertExists(
+		betterSqliteBinaryPath,
+		[
+			"Missing better-sqlite3 native binding.",
+			"Expected Electron-rebuilt binary at better-sqlite3/build/Release/better_sqlite3.node.",
+			"Run `bun run prepare:native-binaries` (or `bun run install:deps`) before packaging.",
+		].join("\n"),
+	);
+	console.log(
+		"[validate:native-runtime] OK: better-sqlite3 native binding present",
+	);
 }
 
 function getPlatformParcelWatcherCandidates(): string[] {

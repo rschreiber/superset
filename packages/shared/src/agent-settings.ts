@@ -312,19 +312,53 @@ function resolveModel(
 	return override.model?.trim() || undefined;
 }
 
+function stripCodexFullAutoFlag(command: string): string {
+	return command.replace(/\s--full-auto(?=\s|$)/g, "").trim();
+}
+
+function normalizeCodexSandboxForWindows(command: string): string {
+	if (process.platform !== "win32") return command;
+	return command.replace(
+		/\s--sandbox\s+workspace-write(?=\s|$)/g,
+		" --sandbox danger-full-access",
+	);
+}
+
+function sanitizeTerminalCommand({
+	agentId,
+	command,
+}: {
+	agentId: AgentDefinitionId;
+	command: string;
+}): string {
+	if (agentId === "codex") {
+		return normalizeCodexSandboxForWindows(stripCodexFullAutoFlag(command));
+	}
+	return command;
+}
+
 function resolveAgentConfig(
 	definition: AgentDefinition,
 	override: AgentPresetOverride | undefined,
 ): ResolvedAgentConfig {
 	if (isTerminalAgentDefinition(definition)) {
+		const resolvedCommand = sanitizeTerminalCommand({
+			agentId: definition.id as AgentDefinitionId,
+			command: override?.command ?? definition.command,
+		});
+		const resolvedPromptCommand = sanitizeTerminalCommand({
+			agentId: definition.id as AgentDefinitionId,
+			command: override?.promptCommand ?? definition.promptCommand,
+		});
+
 		return {
 			...definition,
 			id: definition.id as AgentDefinitionId,
 			label: override?.label ?? definition.label,
 			description: resolveDescription(definition.description, override),
 			enabled: override?.enabled ?? definition.enabled,
-			command: override?.command ?? definition.command,
-			promptCommand: override?.promptCommand ?? definition.promptCommand,
+			command: resolvedCommand,
+			promptCommand: resolvedPromptCommand,
 			promptCommandSuffix: resolvePromptCommandSuffix(
 				definition.promptCommandSuffix,
 				override,
